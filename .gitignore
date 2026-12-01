@@ -2,3 +2,5 @@
 *.part
 media/failed.txt
 wiki/
+mcp/ui_index.db
+mcp/ui_index.db.tmp
