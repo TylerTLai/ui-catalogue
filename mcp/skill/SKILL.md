@@ -34,13 +34,12 @@ Before searching, quickly infer from the user's request and workspace files:
 ## Stage 3: Visual Inspection & User Confirmation
 
 1. Call `get_ui_reference(ids=[...], include_images=True)` with your 3–5 shortlisted IDs to visually inspect the still screenshots/poster frames.
+   - **In Antigravity**, pass `copy_to_dir="<Artifact Directory Path>/ui_refs"` so the MCP server copies the shortlisted images directly into the conversation's artifact directory (needed to embed them visually in an artifact).
 2. Evaluate them like a senior UX/UI designer:
    - Visual hierarchy & information density
    - Platform ergonomics (touch targets, bottom sheets, safe areas on mobile vs. keyboard/hover/multi-column layout on web)
    - Alignment with the user's product domain and visual tone
-3. Present your **top 2–4 curated picks** to the user for confirmation before writing UI code:
-   - Show the visual references (in Antigravity, you can copy shortlisted images to the artifact directory to embed them in a review artifact, or link their local file paths).
-   - For each pick, explain **why it works** (layout structure, interaction pattern, what to borrow, and what to adapt).
-   - Credit the creator and link `source_url` (for designs) or app name (for app screens).
-   - Ask the user which direction (or combination of elements) they want to proceed with.
+3. **ALWAYS display the actual screenshot images visually to the user** so they never have to open the gallery app and search manually:
+   - **In Antigravity:** Create a user-facing Markdown artifact (e.g., `ui_references.md`) embedding each curated pick using `![Option 1: <Title>](<copied_image_path>)` (or a `carousel` block), along with UX rationale (*why* it works, what to borrow, what to adapt) and creator/source attribution. Then ask the user to confirm which option (or mix of elements) to build.
+   - **In Cursor / Xcode / other IDEs:** Embed each curated screenshot directly inline in your chat message using Markdown image syntax `![Option 1: <Title>](file://<image_path>)` (plus a clickable `[Open full image](file://<image_path>)` fallback), alongside the UX rationale and creator/source attribution, and ask the user to confirm before coding.
 4. Only start implementing the UI once the user confirms (unless they explicitly asked you to pick the best reference and build immediately).

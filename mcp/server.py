@@ -7,6 +7,7 @@ import base64
 import json
 import mimetypes
 import re
+import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -23,7 +24,7 @@ You have access to the local UI Catalogue MCP server (5,627 curated UI designs +
 When the user is designing or building a UI feature, screen, or component, act like a senior UX/UI designer using this 3-stage workflow:
 1. INFER CONTEXT FIRST: Determine from the current project whether you are building for mobile (iOS/Android/React Native/Flutter/SwiftUI) or web/desktop, light or dark mode, and what specific feature or screen is being designed.
 2. FILTER CHEAPLY (TEXT ONLY): Call `search_ui_references` (passing `platform="mobile"` or `"web"`, `theme`, and focused keywords) and/or `get_app_flow` for multi-step flows (onboarding, auth, checkout, settings). Narrow down to the top 4-6 strongest candidates using titles, descriptions, tags, and screen captions.
-3. INSPECT & CURATE FOR CONFIRMATION: Call `get_ui_reference` with 3-5 candidate IDs (`include_images=true`) to visually inspect the still frames. Select the 2-4 best references, present them to the user with their local file paths (and creator/source attribution), explain WHY each fits (layout hierarchy, interaction pattern, platform ergonomics), and ask the user to confirm which direction or elements to adopt before writing UI code.
+3. INSPECT & CURATE FOR CONFIRMATION: Call `get_ui_reference` with 3-5 candidate IDs (`include_images=true`) to visually inspect the still frames. Select the 2-4 best references, ALWAYS display the actual screenshot images visually to the user (never just text titles—embed them directly in chat via Markdown `![Title](file:///abs/path)` or, in Antigravity, pass `copy_to_dir` pointing to the conversation's artifact directory and embed `![Title](/abs/copied/path)` in a user-facing artifact so the user can view every screenshot without leaving the IDE), explain WHY each fits (layout hierarchy, interaction pattern, platform ergonomics), credit creator/source, and ask the user to confirm which direction or elements to adopt before writing UI code.
 """
 
 TOOLS = [
@@ -105,6 +106,10 @@ TOOLS = [
                     "type": "boolean",
                     "default": True,
                     "description": "Whether to attach base64-encoded still screenshots/posters in the response for visual inspection.",
+                },
+                "copy_to_dir": {
+                    "type": "string",
+                    "description": "Optional absolute directory path (e.g. an Antigravity artifact directory) to copy the still images into so they can be embedded visually for the user without sandbox issues.",
                 },
             },
             "required": ["ids"],
@@ -399,9 +404,13 @@ def handle_get_reference(conn: sqlite3.Connection, args: dict[str, Any]) -> list
         ids = [ids]
     ids = [str(i).strip() for i in ids if str(i).strip()][:6]
     include_images = bool(args.get("include_images", True))
+    copy_to_dir_raw = str(args.get("copy_to_dir") or "").strip()
+    copy_dir = Path(copy_to_dir_raw).expanduser().resolve() if copy_to_dir_raw else None
+    if copy_dir:
+        copy_dir.mkdir(parents=True, exist_ok=True)
 
     blocks: list[dict[str, Any]] = []
-    for ref_id in ids:
+    for idx, ref_id in enumerate(ids, start=1):
         if ref_id.startswith("screen:"):
             r = conn.execute("SELECT * FROM screens WHERE id = ?", (ref_id,)).fetchone()
             if not r:
@@ -419,6 +428,7 @@ def handle_get_reference(conn: sqlite3.Connection, args: dict[str, Any]) -> list
                 "pixlpin_url": r["pixlpin_url"],
                 "image_path": str(abs_img) if abs_img else "",
             }
+            slug_hint = re.sub(r"[^a-z0-9]+", "-", f"{r['app_name']}-s{r['position']}".lower()).strip("-")
         else:
             r = conn.execute("SELECT * FROM designs WHERE id = ?", (ref_id,)).fetchone()
             if not r:
@@ -442,6 +452,12 @@ def handle_get_reference(conn: sqlite3.Connection, args: dict[str, Any]) -> list
                 "image_path": str(abs_img) if abs_img else "",
                 "dimensions": {"width": r["width"], "height": r["height"]},
             }
+            slug_hint = re.sub(r"[^a-z0-9]+", "-", (r["slug"] or r["id"]).lower()).strip("-")[:48]
+
+        if copy_dir and abs_img and abs_img.is_file():
+            dest = copy_dir / f"ref_{idx}_{slug_hint}{abs_img.suffix}"
+            shutil.copy2(abs_img, dest)
+            meta["copied_image_path"] = str(dest)
 
         blocks.append({"type": "text", "text": json.dumps(meta, indent=2, ensure_ascii=False)})
 
